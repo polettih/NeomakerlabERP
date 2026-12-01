@@ -26,6 +26,8 @@ export type SheetProduct = {
   packaging: number;
   /** Produto com estoque/mão de obra/custo manual: o custo só se edita no cadastro. */
   locked: boolean;
+  /** Veio da importação da Shopee. */
+  shopee: boolean;
 };
 
 type Row = {
@@ -39,6 +41,9 @@ type Row = {
   packaging: string;
   price: string;
   locked: boolean;
+  shopee: boolean;
+  /** Usuário escolheu substituir o custo complexo do cadastro pelo da planilha. */
+  force: boolean;
   lockedCost: number;
   dirty: boolean;
   state: "idle" | "saving" | "saved" | "error";
@@ -57,6 +62,8 @@ const blankRow = (): Row => ({
   packaging: "",
   price: "",
   locked: false,
+  shopee: false,
+  force: false,
   lockedCost: 0,
   dirty: false,
   state: "idle",
@@ -93,6 +100,8 @@ export function CostSheet({
       packaging: str(p.packaging),
       price: str(p.sale_price),
       locked: p.locked,
+      shopee: p.shopee,
+      force: false,
       lockedCost: p.total_cost,
       dirty: false,
       state: "idle",
@@ -102,12 +111,11 @@ export function CostSheet({
   const [search, setSearch] = useState("");
   // Produtos existentes que aparecem na planilha: os que já têm custo lançado por ela e os que
   // você selecionar. Os demais ficam no seletor "Selecionar produtos existentes".
-  const [included, setIncluded] = useState<Set<string>>(
-    () => new Set(products.filter((p) => p.profile_id).map((p) => p.id))
-  );
+  const [included, setIncluded] = useState<Set<string>>(() => new Set(products.map((p) => p.id)));
   const [picking, setPicking] = useState(false);
   const [pickSearch, setPickSearch] = useState("");
-  const [onlyNoCost, setOnlyNoCost] = useState(true);
+  const [onlyNoCost, setOnlyNoCost] = useState(false);
+  const [onlyShopee, setOnlyShopee] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState(false);
   const [showParams, setShowParams] = useState(false);
@@ -153,6 +161,7 @@ export function CostSheet({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           product_id: row.id,
+          force: row.force,
           name: row.name,
           profile_id: row.profile_id,
           grams: nv(row.grams),
@@ -224,6 +233,7 @@ export function CostSheet({
       x.id &&
       !included.has(x.id) &&
       (!onlyNoCost || x.lockedCost <= 0) &&
+      (!onlyShopee || x.shopee) &&
       (!pickTerm || x.name.toLowerCase().includes(pickTerm))
   );
   const toggleChosen = (id: string) =>
@@ -536,7 +546,9 @@ export function CostSheet({
         {picking && (
           <div className="material-block" style={{ marginBottom: 14 }}>
             <div className="section-title">
-              <strong>Escolha os produtos que vão para a planilha</strong>
+              <strong>
+                Escolha os produtos que vão para a planilha ({pickable.length} disponíveis)
+              </strong>
               <div className="filters-row">
                 <input
                   className="input"
@@ -552,6 +564,14 @@ export function CostSheet({
                   />{" "}
                   Só sem custo lançado
                 </label>
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={onlyShopee}
+                    onChange={(e) => setOnlyShopee(e.target.checked)}
+                  />{" "}
+                  Só importados da Shopee
+                </label>
               </div>
             </div>
             <div style={{ maxHeight: 280, overflowY: "auto", display: "grid", gap: 4 }}>
@@ -563,6 +583,7 @@ export function CostSheet({
                     onChange={() => toggleChosen(x.id as string)}
                   />{" "}
                   {x.name}
+                  {x.shopee && <small className="muted"> 🛍️ Shopee</small>}
                   {x.lockedCost > 0 && (
                     <small className="muted"> — custo atual {money(x.lockedCost)}</small>
                   )}
@@ -637,7 +658,31 @@ export function CostSheet({
                         onBlur={() => save(rows.find((x) => x.key === row.key) ?? row)}
                       />
                     )}
-                    {row.locked && <div className="muted">custo definido no cadastro</div>}
+                    {row.locked && (
+                      <div className="muted">
+                        custo definido no cadastro{" "}
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            if (
+                              !confirm(
+                                "Refazer o custo deste produto pela planilha? O estoque, a mão de obra e o custo manual definidos no cadastro serão substituídos."
+                              )
+                            )
+                              return;
+                            setRows((rs) =>
+                              rs.map((x) =>
+                                x.key === row.key
+                                  ? { ...x, locked: false, force: true, dirty: false }
+                                  : x
+                              )
+                            );
+                          }}
+                        >
+                          Refazer pela planilha
+                        </button>
+                      </div>
+                    )}
                   </td>
                   <td>
                     <select

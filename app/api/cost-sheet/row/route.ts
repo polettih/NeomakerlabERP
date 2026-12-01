@@ -45,7 +45,7 @@ export async function POST(req: Request) {
         .select("cost_model")
         .eq("product_id", productId)
         .maybeSingle();
-      if (pr?.cost_model && !isSheetCompatible(parseCostModel(pr.cost_model)))
+      if (b.force !== true && pr?.cost_model && !isSheetCompatible(parseCostModel(pr.cost_model)))
         throw new Error(
           "Este produto tem estoque, mão de obra ou custo manual no cadastro. Edite o custo pelo cadastro do produto."
         );
