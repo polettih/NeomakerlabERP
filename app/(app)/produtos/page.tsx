@@ -66,6 +66,9 @@ export default async function ProdutosPage() {
           <p className="muted">Catálogo, disponibilidade, categorias e fotos</p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Link className="btn btn-primary" href="/produtos/planilha">
+            📊 Planilha de custos
+          </Link>
           <Link className="btn btn-secondary" href="/produtos/importar">
             Importar produtos da Shopee
           </Link>

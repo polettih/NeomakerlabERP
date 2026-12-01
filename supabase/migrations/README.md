@@ -10,3 +10,5 @@ Instalação nova: rode todas, de `001` até a última. Instalação existente: 
 posteriores à última que você já aplicou.
 
 - `022_product_cost_model.sql` — guarda a calculadora de custo editável do produto (gramas, horas, valor da hora, perda, margem, custo manual).
+- `023_purchase_management.sql` — fornecedores, compras com vários itens, entrega/pagamento (contas a pagar), editar/excluir com reversão de estoque. Compras antigas são convertidas automaticamente.
+- `024_cost_sheet.sql` — perfis de material e parâmetros da Planilha de custos (reserva, lucro desejado, faixas de taxa).

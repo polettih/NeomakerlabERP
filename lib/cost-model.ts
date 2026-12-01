@@ -54,6 +54,13 @@ export type CostModel = {
   margin_percent: number;
   /** Quando preenchido, substitui o custo calculado. */
   total_override: number | null;
+  /**
+   * Base da reserva para falhas: só o material (padrão) ou todos os custos — é o que a
+   * "Planilha de custos" usa (reserva sobre material + energia + desgaste + embalagem).
+   */
+  loss_scope?: "material" | "all";
+  /** Preenchido pela Planilha de custos, para reabrir a linha como foi lançada. */
+  sheet?: { profile_id: string; grams: number; minutes: number };
 };
 
 export type StockMaterial = MaterialLike & { material_type?: string | null };
@@ -122,13 +129,17 @@ export function computeCost(model: CostModel, materials: StockMaterial[]): CostB
   );
   const manualCost = model.manual.reduce((s, l) => s + manualLineCost(l), 0);
   const materialCost = stockCost + manualCost;
-  const waste = (materialCost * num(model.loss_percent)) / 100;
   const blocks = [model.fdm, model.resin].filter((b) => b.enabled);
   const energyKwh = blocks.reduce((s, b) => s + num(b.hours) * num(b.power_kw), 0);
   const energyCost = energyKwh * num(model.energy_kwh_cost);
   const depreciation = blocks.reduce((s, b) => s + num(b.hours) * num(b.depr_hour), 0);
   const labor = (num(model.painting_hours) + num(model.finishing_hours)) * num(model.labor_rate);
   const extras = num(model.painting_materials) + num(model.packaging_cost) + num(model.other_cost);
+  const lossBase =
+    model.loss_scope === "all"
+      ? materialCost + energyCost + depreciation + labor + extras
+      : materialCost;
+  const waste = (lossBase * num(model.loss_percent)) / 100;
   const calculated = materialCost + waste + energyCost + depreciation + labor + extras;
   const hasOverride = model.total_override !== null && Number.isFinite(model.total_override);
   const total = hasOverride ? num(model.total_override) : calculated;
