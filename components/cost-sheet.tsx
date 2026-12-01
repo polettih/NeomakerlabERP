@@ -100,6 +100,15 @@ export function CostSheet({
     }))
   );
   const [search, setSearch] = useState("");
+  // Produtos existentes que aparecem na planilha: os que já têm custo lançado por ela e os que
+  // você selecionar. Os demais ficam no seletor "Selecionar produtos existentes".
+  const [included, setIncluded] = useState<Set<string>>(
+    () => new Set(products.filter((p) => p.profile_id).map((p) => p.id))
+  );
+  const [picking, setPicking] = useState(false);
+  const [pickSearch, setPickSearch] = useState("");
+  const [onlyNoCost, setOnlyNoCost] = useState(true);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState(false);
   const [showParams, setShowParams] = useState(false);
   const [draftProfiles, setDraftProfiles] = useState<CostProfile[]>(initialProfiles);
@@ -206,7 +215,30 @@ export function CostSheet({
   }
 
   const term = search.trim().toLowerCase();
-  const filtered = rows.filter((x) => !term || x.name.toLowerCase().includes(term) || !x.id);
+  const filtered = rows.filter(
+    (x) => (!x.id || included.has(x.id)) && (!term || x.name.toLowerCase().includes(term) || !x.id)
+  );
+  const pickTerm = pickSearch.trim().toLowerCase();
+  const pickable = rows.filter(
+    (x) =>
+      x.id &&
+      !included.has(x.id) &&
+      (!onlyNoCost || x.lockedCost <= 0) &&
+      (!pickTerm || x.name.toLowerCase().includes(pickTerm))
+  );
+  const toggleChosen = (id: string) =>
+    setChosen((c) => {
+      const n = new Set(c);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  function addChosen(ids: string[]) {
+    setIncluded((inc) => new Set([...inc, ...ids]));
+    setChosen(new Set());
+    setPicking(false);
+    setPickSearch("");
+  }
   const pg = usePagination(filtered, 40);
 
   const input = (
@@ -490,6 +522,9 @@ export function CostSheet({
               />{" "}
               Detalhar custos
             </label>
+            <button className="btn btn-secondary" onClick={() => setPicking((v) => !v)}>
+              📋 Selecionar produtos existentes
+            </button>
             <button
               className="btn btn-primary"
               onClick={() => setRows((rs) => [blankRow(), ...rs])}
@@ -498,6 +533,64 @@ export function CostSheet({
             </button>
           </div>
         </div>
+        {picking && (
+          <div className="material-block" style={{ marginBottom: 14 }}>
+            <div className="section-title">
+              <strong>Escolha os produtos que vão para a planilha</strong>
+              <div className="filters-row">
+                <input
+                  className="input"
+                  placeholder="Buscar produto"
+                  value={pickSearch}
+                  onChange={(e) => setPickSearch(e.target.value)}
+                />
+                <label className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={onlyNoCost}
+                    onChange={(e) => setOnlyNoCost(e.target.checked)}
+                  />{" "}
+                  Só sem custo lançado
+                </label>
+              </div>
+            </div>
+            <div style={{ maxHeight: 280, overflowY: "auto", display: "grid", gap: 4 }}>
+              {pickable.map((x) => (
+                <label key={x.key} className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={chosen.has(x.id as string)}
+                    onChange={() => toggleChosen(x.id as string)}
+                  />{" "}
+                  {x.name}
+                  {x.lockedCost > 0 && (
+                    <small className="muted"> — custo atual {money(x.lockedCost)}</small>
+                  )}
+                </label>
+              ))}
+              {!pickable.length && <p className="muted">Nenhum produto encontrado neste filtro.</p>}
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={!chosen.size}
+                onClick={() => addChosen([...chosen])}
+              >
+                Adicionar {chosen.size || ""} selecionado(s)
+              </button>
+              <button
+                className="btn btn-secondary btn-sm"
+                disabled={!pickable.length}
+                onClick={() => addChosen(pickable.map((x) => x.id as string))}
+              >
+                Adicionar todos da lista ({pickable.length})
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={() => setPicking(false)}>
+                Fechar
+              </button>
+            </div>
+          </div>
+        )}
         <table>
           <thead>
             <tr>
@@ -605,6 +698,21 @@ export function CostSheet({
                     {row.state === "idle" && row.dirty && !ready && (
                       <span className="muted">falta material/peso</span>
                     )}
+                    {row.id && (
+                      <button
+                        className="btn btn-secondary btn-sm"
+                        title="Tirar da planilha (o produto não é apagado)"
+                        onClick={() =>
+                          setIncluded((inc) => {
+                            const n = new Set(inc);
+                            n.delete(row.id as string);
+                            return n;
+                          })
+                        }
+                      >
+                        ✕
+                      </button>
+                    )}
                   </td>
                 </tr>
               );
@@ -612,7 +720,8 @@ export function CostSheet({
             {!pg.pageItems.length && (
               <tr>
                 <td colSpan={detail ? 15 : 11} className="muted">
-                  Nenhum produto. Use “➕ Novo produto”.
+                  Nenhum produto na planilha. Use “📋 Selecionar produtos existentes” ou “➕ Novo
+                  produto”.
                 </td>
               </tr>
             )}
